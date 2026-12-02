@@ -1,6 +1,7 @@
 """DOCX_TPL generator for DOCX output."""
 
 import asyncio
+import copy
 from datetime import datetime
 import io
 import logging
@@ -544,9 +545,14 @@ class DocxTplRenderer(ReportRenderer):
         Returns:
             DOCX file content
         """
-        self.query_results = query_results
+        # Рендерер — общий синглтон (renderer_registry), а данные рендера хранятся
+        # в атрибутах (query_results и др.). Параллельные рендеры (фоновые задачи
+        # Reflex) перезаписывали бы данные друг друга между await-ами, поэтому
+        # каждый вызов работает со своей копией объекта.
+        worker = copy.copy(self)
+        worker.query_results = query_results
 
-        if not self.query_results.get("data"):
+        if not worker.query_results.get("data"):
             raise ValueError(f"По {parameters['plant_name']} нет данных для формирования документа")
 
         try:
@@ -559,13 +565,13 @@ class DocxTplRenderer(ReportRenderer):
                 base_url = absolute_path.as_uri()
 
             # создаем папку с resized images если ее нет
-            await asyncio.to_thread(self.create_folder, self.resized_images_store)
+            await asyncio.to_thread(worker.create_folder, worker.resized_images_store)
 
             # скачиваем изображения
-            await self.fetch_images(query_results)
+            await worker.fetch_images(query_results)
 
             # рендерим DOCX
-            docx_bytes = await asyncio.to_thread(self.render_docx, report, parameters)
+            docx_bytes = await asyncio.to_thread(worker.render_docx, report, parameters)
             logger.info(f"PDF generated successfully, size: {len(docx_bytes)} bytes")
             return docx_bytes
 
