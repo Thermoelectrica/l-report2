@@ -399,3 +399,34 @@ class TestDuplicateFinder:
         # started_at=3 (idx 0) — поздний → history
         assert data["data"][0]["history_t_sticker"] == [50]
             
+
+@pytest.mark.asyncio
+async def test_concurrent_renders_do_not_mix_data(renderer, mock_report):
+    """Параллельные render() на одном (общем) экземпляре не перемешивают данные.
+
+    fetch_images отдаёт управление циклу событий — в этот момент второй рендер
+    раньше перезаписывал self.query_results, и первый документ строился
+    по чужим данным.
+    """
+    started = asyncio.Event()
+
+    async def slow_fetch_images(query_results):
+        if not started.is_set():
+            started.set()
+            await asyncio.sleep(0.05)  # первый рендер «скачивает» дольше второго
+
+    def fake_render_docx(self, report, params):
+        return self.query_results["data"][0]["plant"].encode()
+
+    with patch.object(DocxTplRenderer, "fetch_images", side_effect=slow_fetch_images, autospec=False), \
+         patch.object(DocxTplRenderer, "render_docx", fake_render_docx):
+        first = asyncio.create_task(renderer.render(
+            mock_report, {"plant_name": "A"}, {"data": [{"plant": "A"}]}
+        ))
+        await started.wait()
+        second = asyncio.create_task(renderer.render(
+            mock_report, {"plant_name": "B"}, {"data": [{"plant": "B"}]}
+        ))
+        results = await asyncio.gather(first, second)
+
+    assert results == [b"A", b"B"]

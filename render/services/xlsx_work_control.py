@@ -1,6 +1,7 @@
 """Xlsx generator for xlsx output."""
 
 import asyncio
+import copy
 from datetime import timedelta
 import logging
 from typing import Any, Dict, List
@@ -539,7 +540,12 @@ class XlsxWorkControl(ReportRenderer):
         Returns:
             XLSX file content
         """
-        self.query_results = query_results
+        # Рендерер — общий синглтон (renderer_registry), а данные рендера хранятся
+        # в атрибутах (query_results и др.). Параллельные рендеры (фоновые задачи
+        # Reflex) перезаписывали бы данные друг друга между await-ами, поэтому
+        # каждый вызов работает со своей копией объекта.
+        worker = copy.copy(self)
+        worker.query_results = query_results
 
         try:
             logger.info(f"Generating XLSX-work from raw data (source: {report.path})")
@@ -551,7 +557,7 @@ class XlsxWorkControl(ReportRenderer):
                 base_url = absolute_path.as_uri()
 
             # рендерим XLSX
-            xlsx_bytes = await asyncio.to_thread(self.render_xlsx, report, parameters)
+            xlsx_bytes = await asyncio.to_thread(worker.render_xlsx, report, parameters)
             logger.info(f"XLSX-work generated successfully, size: {len(xlsx_bytes)} bytes")
             return xlsx_bytes
 
