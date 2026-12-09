@@ -6,6 +6,7 @@ from typing import Dict
 from .report_renderer import ReportRenderer
 
 from .weasyprint_renderer import weasyprint_renderer
+from .weasyprint_category_renderer import weasyprint_category_renderer
 from .docxtpl_renderer import docxtpl_renderer
 from .xlsx_renderer import xlsx_renderer
 from .xlsx_work_control import xlsx_work_control
@@ -69,6 +70,7 @@ renderer_registry = ReportRegistry()
 
 # Register default generators
 renderer_registry.register(weasyprint_renderer)
+renderer_registry.register(weasyprint_category_renderer) # new report renderer
 renderer_registry.register(docxtpl_renderer)
 renderer_registry.register(xlsx_renderer)
 renderer_registry.register(xlsx_work_control)
