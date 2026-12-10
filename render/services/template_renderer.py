@@ -5,7 +5,7 @@ import logging
 import math
 from datetime import datetime, timedelta
 import re
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
@@ -218,8 +218,13 @@ class TemplateRenderer:
                 seen_minors[elem] = position or "Инженер теплового контроля"
         return seen_minors
 
-    def _create_environment(self, report: Report) -> Environment:
-        """Create Jinja2 environment for specific report."""
+    def _create_environment(
+        self, report: Report, image_url: Callable[[str], str] | None = None
+    ) -> Environment:
+        """Create Jinja2 environment for specific report.
+
+        image_url: замена фильтра image_url (по умолчанию — ссылка на S3).
+        """
 
         template_file = Path(f"{report.path}/{self.file_template}")
         if not template_file.exists():
@@ -250,7 +255,7 @@ class TemplateRenderer:
         env.filters["inspector_major_parser"] = self.inspector_major_parser
         env.filters["inspector_minor_parser"] = self.inspector_minor_parser
         # Add S3 image URL filter
-        env.filters["image_url"] = s3_image_service.image_url
+        env.filters["image_url"] = image_url or s3_image_service.image_url
 
         # Add local image filter (converts local images to base64 data URIs)
         env.filters["local_image"] = lambda filename: local_image_service.get_image_data_uri(
@@ -264,6 +269,7 @@ class TemplateRenderer:
         report: Report,
         parameters: Dict[str, Any],
         query_results: Dict[str, List[Dict[str, Any]]],
+        image_url: Callable[[str], str] | None = None,
     ) -> str:
         """
         Render template with context.
@@ -277,7 +283,7 @@ class TemplateRenderer:
             Rendered HTML string
         """
         try:
-            env = self._create_environment(report)
+            env = self._create_environment(report, image_url)
             template = env.get_template(self.file_template)
 
             # Build context

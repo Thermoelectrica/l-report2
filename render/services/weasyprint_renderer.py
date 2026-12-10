@@ -3,19 +3,28 @@
 import asyncio
 import logging
 from io import BytesIO
+from pathlib import Path
 from typing import Any, Dict, List
 
 from weasyprint import HTML
 
+from .docxtpl_renderer import docxtpl_renderer
 from .report_renderer import ReportRenderer
 from .repository import Report
+from .s3_image_service import s3_image_service
 from .template_renderer import TemplateRenderer, template_renderer
 
 logger = logging.getLogger(__name__)
 
-# Картинки в PDF: разрешение (точек на дюйм на странице) и качество JPEG
-PDF_IMAGE_DPI = 150
-PDF_JPEG_QUALITY = 75
+
+def local_image_url(image_id: str) -> str:
+    """Фильтр image_url для PDF: уменьшенная копия из resized_images_store
+    (её готовит fetch_images, как для docx); если скачать не удалось — S3."""
+    path = Path(docxtpl_renderer.resized_images_store) / image_id
+    if path.is_file():
+        return path.resolve().as_uri()
+    logger.warning(f"Resized image not found, using S3 URL: {image_id}")
+    return s3_image_service.image_url(image_id)
 
 
 class WeasyPrintRenderer(ReportRenderer):
@@ -32,14 +41,24 @@ class WeasyPrintRenderer(ReportRenderer):
     def file_extension(self) -> str:
         return "pdf"
 
+    def prepare_query_results(
+        self,
+        report: Report,
+        parameters: Dict[str, Any],
+        query_results: Dict[str, List[Dict[str, Any]]],
+    ) -> Dict[str, List[Dict[str, Any]]]:
+        """Подготовка данных перед шаблоном (переопределяется в наследниках)."""
+        return query_results
+
     async def render_preview(
         self,
         report: Report,
         parameters: Dict[str, Any],
         query_results: Dict[str, List[Dict[str, Any]]],
     ) -> str | None:
-        """Отрендерить HTML-превью. Возвращает None, если формат не поддерживает превью."""
-        return self.template_renderer.render(report, parameters, query_results)
+        """HTML-превью для браузера: изображения по ссылкам S3."""
+        prepared = self.prepare_query_results(report, parameters, query_results)
+        return self.template_renderer.render(report, parameters, prepared)
 
     @property
     def supports_preview(self) -> bool:
@@ -62,7 +81,20 @@ class WeasyPrintRenderer(ReportRenderer):
         Returns:
             PDF file content as bytes
         """
-        source_content = await self.render_preview(report, parameters, query_results)
+        prepared = self.prepare_query_results(report, parameters, query_results)
+
+        # Изображения — как в docx: параллельная загрузка из S3, уменьшение (PIL)
+        # и кэш в resized_images_store. В шаблон идут локальные уменьшенные файлы.
+        # fetch_images берёт изображения из запроса data (поля *image_id*)
+        if prepared.get("data"):
+            await asyncio.to_thread(
+                docxtpl_renderer.create_folder, docxtpl_renderer.resized_images_store
+            )
+            await docxtpl_renderer.fetch_images(prepared)
+
+        source_content = self.template_renderer.render(
+            report, parameters, prepared, image_url=local_image_url
+        )
 
         try:
             logger.info(f"Generating PDF from HTML (source: {report.path})")
@@ -88,14 +120,10 @@ class WeasyPrintRenderer(ReportRenderer):
 
     @staticmethod
     def _write_pdf(source_content: str, base_url: str) -> bytes:
-        """HTML -> PDF. Фото встраиваются пережатыми: без этого исходные снимки
-        дают PDF в гигабайты."""
+        """HTML -> PDF."""
         pdf_file = BytesIO()
         HTML(string=source_content, base_url=base_url).write_pdf(
             pdf_file,
-            optimize_images=True,
-            jpeg_quality=PDF_JPEG_QUALITY,
-            dpi=PDF_IMAGE_DPI,
             cache={},  # одна и та же картинка (логотип) загружается один раз
         )
         return pdf_file.getvalue()
