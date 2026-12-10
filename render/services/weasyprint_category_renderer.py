@@ -26,12 +26,12 @@ class WeasyPrintCategoryRenderer(WeasyPrintRenderer):
     def supports_preview(self) -> bool:
         return True
 
-    async def render_preview(
+    def prepare_query_results(
         self,
         report: Report,
         parameters: Dict[str, Any],
         query_results: Dict[str, List[Dict[str, Any]]],
-    ) -> str | None:
+    ) -> Dict[str, List[Dict[str, Any]]]:
         # Не меняем входной словарь: результаты запросов могут быть закешированы
         prepared = dict(query_results)
         prepared[DATA_QUERY] = prepare_report_rows(
@@ -45,7 +45,7 @@ class WeasyPrintCategoryRenderer(WeasyPrintRenderer):
             len(query_results.get(DATA_QUERY) or []),
             report.id,
         )
-        return self.template_renderer.render(report, parameters, prepared)
+        return prepared
 
 
 # Global WeasyPrintCategoryRenderer instance

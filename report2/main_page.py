@@ -62,9 +62,13 @@ def parameter_input(param: ParamInfo) -> rx.Component:
         param.type,
         (
             ParameterType.DATE.value,
+            # Даты — неуправляемые (default_value): в Safari управляемый
+            # type="date" не передаёт значение в state, поле сбрасывается в
+            # пустое и required блокирует отправку формы. handle_submit берёт
+            # значения из form_data, а не из state.
             rx.input(
                 name=param.name,
-                value=param.value,
+                default_value=param.value,
                 placeholder=f"Enter {param.name}",
                 type="date",
                 required=param.required,
@@ -75,7 +79,7 @@ def parameter_input(param: ParamInfo) -> rx.Component:
             ParameterType.DATETIME.value,
             rx.input(
                 name=param.name,
-                value=param.value,
+                default_value=param.value,
                 placeholder=f"Enter {param.name}",
                 type="datetime-local",
                 required=param.required,
