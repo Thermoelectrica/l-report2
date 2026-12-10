@@ -1,5 +1,6 @@
 """WeasyPrint generator for PDF output."""
 
+import asyncio
 import logging
 from io import BytesIO
 from typing import Any, Dict, List
@@ -11,6 +12,10 @@ from .repository import Report
 from .template_renderer import TemplateRenderer, template_renderer
 
 logger = logging.getLogger(__name__)
+
+# Картинки в PDF: разрешение (точек на дюйм на странице) и качество JPEG
+PDF_IMAGE_DPI = 150
+PDF_JPEG_QUALITY = 75
 
 
 class WeasyPrintRenderer(ReportRenderer):
@@ -68,12 +73,11 @@ class WeasyPrintRenderer(ReportRenderer):
                 absolute_path = report.path.resolve()
                 base_url = absolute_path.as_uri()
 
-            pdf_file = BytesIO()
-            HTML(
-                string=source_content, 
-                base_url=base_url,
-            ).write_pdf(pdf_file)
-            pdf_bytes = pdf_file.getvalue()
+            # write_pdf синхронный и долгий (минуты на больших отчётах): в потоке,
+            # чтобы не блокировать event loop Reflex и не обрывать вебсокеты.
+            pdf_bytes = await asyncio.to_thread(
+                self._write_pdf, source_content, base_url
+            )
 
             logger.info(f"PDF generated successfully, size: {len(pdf_bytes)} bytes")
             return pdf_bytes
@@ -81,6 +85,20 @@ class WeasyPrintRenderer(ReportRenderer):
         except Exception as e:
             logger.error(f"PDF generation failed: {e}")
             raise RuntimeError(f"PDF generation failed: {e}")
+
+    @staticmethod
+    def _write_pdf(source_content: str, base_url: str) -> bytes:
+        """HTML -> PDF. Фото встраиваются пережатыми: без этого исходные снимки
+        дают PDF в гигабайты."""
+        pdf_file = BytesIO()
+        HTML(string=source_content, base_url=base_url).write_pdf(
+            pdf_file,
+            optimize_images=True,
+            jpeg_quality=PDF_JPEG_QUALITY,
+            dpi=PDF_IMAGE_DPI,
+            cache={},  # одна и та же картинка (логотип) загружается один раз
+        )
+        return pdf_file.getvalue()
 
 
 # Global WeasyPrint generator instance
