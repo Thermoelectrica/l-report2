@@ -170,6 +170,10 @@ class State(AuthState):
     @rx.event
     async def handle_submit(self, form_data: dict):
         """Handle form submission - either preview or generate based on _preview_mode."""
+        logger.info(
+            f"Form submitted: report={self.selected_report_id!r}, "
+            f"preview={self._preview_mode}, is_rendering={self.is_rendering}"
+        )
         if not self.selected_report_id:
             self.render_error = "No report selected"
             return
@@ -221,6 +225,7 @@ class State(AuthState):
     async def render_report(self):
         """Execute report rendering in background."""
         async with self:
+            logger.info(f"render_report started: report={self.selected_report_id!r}")
             if not self.selected_report_id:
                 return
             report_id = self.selected_report_id
