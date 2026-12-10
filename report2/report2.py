@@ -12,6 +12,13 @@ from report2.preview.preview_page import preview_page
 from report2.auth.login_page import login_page
 from report2.status.status_page import status_page
 
+# Reflex не настраивает логирование приложения: без этого INFO-логи
+# (Executing query, Starting render ...) не попадают в journalctl.
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+
 logger = logging.getLogger(__name__)
 
 # Validate storage configuration on startup
