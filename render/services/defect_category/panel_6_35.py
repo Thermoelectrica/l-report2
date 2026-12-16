@@ -10,6 +10,8 @@ from .base import (
     BaseCategoryChecker,
     Rule,
     ge,
+    half_nominal_reference_ge,
+    nominal_excess_ge_allowed,
     unit_matches,
 )
 from .metrics import DefectMetrics
@@ -34,14 +36,17 @@ class Panel635Checker(BaseCategoryChecker):
     equipment_type_prefixes = ("Система возбуждения", "Ячейка КРУ 6-10 кВ")
     group_labels = {
         1: (
-            "Дефекты распределительных устройств 6-35 кВ с превышением наибольшей "
-            "допустимой температуры и требующие повышенного внимания."
+            "Дефекты распределительных устройств 6-35 кВ и систем возбуждения "
+            "генераторов с превышением значения наибольшей допустимой температуры"
         ),
         2: (
-            "Дефекты распределительных устройств 6-35 кВ с превышением наибольшей "
-            "допустимой температуры"
+            "Развивающиеся дефекты распределительных устройств 6-35 кВ и систем "
+            "возбуждения генераторов"
         ),
-        3: "Начальная стадия развития дефекта.",
+        3: (
+            "Дефекты распределительных устройств 6-35 кВ и систем возбуждения "
+            "генераторов начальной стадии развития"
+        ),
     }
 
     def group1_rules(self) -> Sequence[Rule]:
@@ -54,15 +59,13 @@ class Panel635Checker(BaseCategoryChecker):
             ),
             Rule(
                 "1.3.1",
-                "delta_t_with_nominal_current >= t_excess",
-                lambda m: ge(m.delta_t_with_nominal_current, m.t_excess),
+                "Iраб >= 0.6 Iном и delta_t_with_nominal_current >= t_excess",
+                nominal_excess_ge_allowed,
             ),
             Rule(
                 "1.3.2",
-                "delta_t_reference_with_half_nominal_current >= 30",
-                lambda m: ge(
-                    m.delta_t_reference_with_half_nominal_current, DELTA_T_REFERENCE_MAX[1]
-                ),
+                "Iраб >= 0.3 Iном и delta_t_reference_with_half_nominal_current >= 30",
+                lambda m: half_nominal_reference_ge(m, DELTA_T_REFERENCE_MAX[1]),
             ),
             Rule(
                 "1.4",

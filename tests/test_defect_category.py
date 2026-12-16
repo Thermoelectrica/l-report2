@@ -1,12 +1,17 @@
 """Тесты модуля defect_category (методика NEW_REPORT_AND_CATEGORY_LOGIC.md)."""
 
+import ast
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
+from render.services import defect_category
 from render.services.defect_category import (
     DefectMetrics,
     classify,
+    get_checker,
     parse_sticker,
     prepare_report_rows,
 )
@@ -76,13 +81,31 @@ def test_nominal_current_recalculation():
     assert m.delta_t_reference_with_half_nominal_current == pytest.approx(10 * 1)
 
 
-def test_unknown_or_over_nominal_current_means_ratio_one():
-    unknown = DefectMetrics.from_row(row(t_observed=45, t_environment=25))
+@pytest.mark.parametrize(
+    "currents",
+    [
+        {},
+        {"measured_current": 80},
+        {"nominal_current": 100},
+        {"measured_current": 0, "nominal_current": 100},
+    ],
+)
+def test_missing_current_disables_recalculation(currents):
+    # одного из токов нет — приведённые температуры не считаем, правила с ними не срабатывают
+    data = row(t_observed=70, t_environment=25, t_similar_unit=20, t_excess=35, **currents)
+    m = DefectMetrics.from_row(data)
+    assert m.current_margin_ratio is None
+    assert m.delta_t_with_nominal_current is None
+    assert m.delta_t_reference_with_half_nominal_current is None
+    assert m.is_low_load is False
+    assert categorize(data) == (3, [])
+    assert categorize({**data, "equipment_type_name": PANEL_6_35}) == (3, [])
+
+
+def test_over_nominal_current_means_ratio_one():
     overload = DefectMetrics.from_row(
         row(t_observed=45, t_environment=25, measured_current=120, nominal_current=100)
     )
-    assert unknown.delta_t_with_nominal_current == 20
-    assert unknown.is_low_load is False
     assert overload.delta_t_with_nominal_current == 20
     assert overload.load_factor_range == "OVERLOAD"
 
@@ -100,7 +123,15 @@ def test_unknown_or_over_nominal_current_means_ratio_one():
         (row(t_observed=60, t_similar_unit=25, measured_current=10, nominal_current=100), 1, "1.5"),
         (row(t_observed=50, is_attention_required=True), 1, "1.7"),
         (row(t_observed=77), 2, "2.1"),
-        (row(t_observed=70, t_environment=25, t_excess=35), 2, "2.2"),
+        (row(t_observed=70, t_environment=25, measured_current=100, nominal_current=100), 2, "2.2.1"),
+        # приведённое превышение 13 / 0.6^2 = 36.1
+        (row(t_observed=38, t_environment=25, measured_current=60, nominal_current=100), 2, "2.2.1"),
+        # ниже 0.6 Iном превышение к номинальному току не приводится (было бы 20 / 0.5^2 = 80)
+        (row(t_observed=45, t_environment=25, measured_current=50, nominal_current=100), 3, None),
+        (row(t_observed=45, t_similar_unit=35, measured_current=50, nominal_current=100), 2, "2.2.2"),
+        (row(t_observed=45, t_similar_unit=41, measured_current=30, nominal_current=100), 2, "2.2.2"),
+        # ниже 0.3 Iном к половине номинального тока не приводится (было бы 4 * 2.5^2 = 25)
+        (row(t_observed=45, t_similar_unit=41, measured_current=20, nominal_current=100), 3, None),
         (row(t_observed=40, t_similar_unit=25, measured_current=10, nominal_current=100), 2, "2.3"),
         (row(t_observed=55, t_environment=25), 3, None),
     ],
@@ -134,6 +165,9 @@ def test_shield_subtype_uses_panel_04_rules():
         (row(t_observed=75), 1, "1.2"),
         (row(t_observed=70, t_environment=25, t_excess=40, measured_current=80, nominal_current=100), 1, "1.3.1"),
         (row(t_observed=90, t_similar_unit=25, t_max=120, measured_current=50, nominal_current=100), 1, "1.3.2"),
+        # те же пороги нагрузки 0.6 / 0.3 Iном
+        (row(t_observed=45, t_environment=25, measured_current=50, nominal_current=100), 3, None),
+        (row(t_observed=45, t_similar_unit=38, measured_current=20, nominal_current=100), 3, None),
         (row(unit_name="Кабельный наконечник", t_sticker="70-80", t_max=120), 1, "1.5"),
         (row(unit_name="Выключатель", t_observed=50, t_similar_unit=30, t_max=120), 1, "1.6"),
         (row(unit_name="Изолятор", defect_type_short_name="Тепловая аномалия", t_observed=10), 1, "1.7"),
@@ -199,6 +233,20 @@ def test_unknown_equipment_type_goes_to_group_3():
     assert triggered == ["нет методики"]
 
 
+def test_group_labels_match_methodology():
+    """Метки групп в коде дословно совпадают с GROUP_LABEL_MAPPING_* в методике."""
+    spec = Path(defect_category.__file__).with_name("NEW_REPORT_AND_CATEGORY_LOGIC.md")
+    mappings = dict(
+        re.findall(r"`(GROUP_LABEL_MAPPING_\w+) = (\{.*?\})`", spec.read_text(encoding="utf-8"))
+    )
+    for name, equipment_type in (
+        ("GROUP_LABEL_MAPPING_04_PANEL", PANEL_04),
+        ("GROUP_LABEL_MAPPING_6_35_PANEL", PANEL_6_35),
+        ("GROUP_LABEL_MAPPING_ENGINE", MOTOR),
+    ):
+        assert get_checker(equipment_type).group_labels == ast.literal_eval(mappings[name])
+
+
 # ─── Рост за 3 месяца ───────────────────────────────────────────────────
 
 
@@ -234,7 +282,7 @@ def test_growth_3m_by_nominal_current():
     current = row(equipment_id=1, unit_name="Шина", started_at=_at(6, 1),
                   t_observed=60, t_environment=20, measured_current=50, nominal_current=100)
     past = row(equipment_id=1, unit_name="Шина", started_at=_at(5, 1),
-               t_observed=60, t_environment=20)
+               t_observed=60, t_environment=20, measured_current=100, nominal_current=100)
     m = DefectMetrics.from_row(current, [DefectMetrics.from_row(past)])
     assert m.growth_max_temp_3m == 0
     assert m.growth_delta_t_nominal_3m == 160 - 40

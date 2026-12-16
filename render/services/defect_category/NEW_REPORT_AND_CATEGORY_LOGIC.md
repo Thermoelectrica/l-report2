@@ -8,20 +8,21 @@
 - `t_max` - Максимально допустимая температура для данного типа узла, lesiv.defect_type.t_max 
 - `t_excess` - Максимально допустимая температура превышения для данного типа узла, lesiv.defect_type.t_excess
 - `is_attention_required` - lesiv.inspection_step.is_attention_required
-- `inspection_step_defect_type` - = lesiv.ispection_step.defect_type_id on lesiv.defect_type.id 
+- `inspection_step_defect_type` - = lesiv.ispection_step.defect_type_id on lesiv.defect_type.id
+- `current_margin_ratio` - nominal_current/measured_current, но если measured_current >= nominal_current, то считать noninal_current = measured_current. current_margin_ratio = 1 - коэффициент запаса по току.
 ## Formulas:
 - `delta_t_ambient = t_observed - t_environment` - Температура превышения (Tпревышения), Важно: считается только если t_environment не NULL.
 - `delta_t_ambient_indicator = t_sticker - t_environment` - температура превышения, считается когда стикер (t_min из диапазона например 60-80) показывается больше, чем t_observed == 56. 
 - `delta_t_reference = t_observed - t_similar_unit` - Температура Т-избыточная.
-- `delta_t_with_nominal_current = delta_t_ambient * pow((nominal_current/measured_current), 2)` - Температура превышения приведенная, расчётное превышение температуры при номинальном токе (Т превышения превиденная при ном. токе)
-- `delta_t_reference_with_half_nominal_current = delta_t_reference * pow(0.5*(nominal_current/measured_current), 2)`
+- `delta_t_with_nominal_current = delta_t_ambient * pow(current_margin_ratio, 2)` - Температура превышения приведенная, расчётное превышение температуры при номинальном токе (Т превышения превиденная при ном. токе). Если одного из токов нету - не считаем.
+- `delta_t_reference_with_half_nominal_current = delta_t_reference * pow((0.5*current_margin_ratio), 2)` - Температура избыточная приведенная к полуноминалу. Если одного из токов нету - не считаем.
 - `delta_t_reference_max_for_category_lvl = {1: 30, 2: 10}` - значения избыточной максимальной для каждой категории.
 ---
 # Statement for lesiv.equipment_type = 'Щит 0,4 кВ'
 ---
-`GROUP_LABEL_MAPPING_04_PANEL = {1: "Дефекты распределительных устройств 0,4 кВ с превышением наибольшей допустимой температуры и требующие повышенного внимания.", 2: "Дефекты распределительных устройств 0,4 кВ с превышением наибольшей допустимой температуры", 3: "Начальная стадия развития дефекта."}`
+`GROUP_LABEL_MAPPING_04_PANEL = {1: "Дефекты распределительных устройств 0,4 кВ с превышением значения наибольшей допустимой температуры на 30 и более градусов Цельсия", 2: "Дефекты распределительных устройств 0,4 кВ с превышением значения наибольшей допустимой температуры менее чем на 30 градусов Цельсия", 3: "Дефекты распределительных устройств 0,4 кВ начальной стадии развития"}`
 ## 1 группа дефектов условия:
-- if `lesiv.inspection_step.is_visual_defect is True` (TODO, поле пока не реализовано, можно сделать заглушку для raw, добавить в запрос sql позже) - пункт 1.1.
+- if `lesiv.inspection_step.is_visual_defect is True` - пункт 1.1. Имеется визуальный дефект.
 - if `(max(t_observed, t_sticker) - lesiv.defect_type.t_max) >= 30` - пункт 1.2, 1.4
 - if `(delta_t_ambient - t_excess) >= 30` - пункт 1.3
 - if `((delta_t_reference >= 30) and measured_current < (0.3 * nominal_current)) or (delta_t_ambient >= 30 and measured_current < (0.3 * nominal_current))` - условие второе считается толькое если для расчета max(delta_t_ambient, delta_t_ambient_indicator) - `t_environment` is not None. Пункт 1.5
@@ -29,19 +30,21 @@
 - if `lesiv.inspection_step.is_attention_required` is True - имеется отметка (требует внимания) - пункт 1.7
 ## 2 группа дефектов условия:
 - if `max(t_observed, t_sticker) >= t_max` - пункт 2.1
-- if `(delta_t_with_nominal_current >= t_excess) or (delta_t_reference_with_half_nominal_current >= delta_t_reference_max_for_category_lvl.get(2, 10))` - пункт 2.2
+- if `(measured_current >= (0.6 * nominal_current)) and (delta_t_with_nominal_current >= t_excess)` - 2.2.1 Если ток нагрузки (I нагр. >= 0.6 * I номинала) и Т превышения, приведенная к номинальной нагрузке >= допустимой Т превышения.
+- if `(measured_current >= (0.3 * nominal_current)) and (delta_t_reference_with_half_nominal_current >= delta_t_reference_max_for_category_lvl.get(2, 10))` - 2.2.2.Если ток нагрузки (I нагр. >= 0.3 * I номинала) и (Т избыт. >= Т избытка допустимая.) избыточная температура, приведенная к полуноминальной нагрузке, равны или превышают установленные наибольшие допустимые значения.
+
 - if `(measured_current < (0.3 * nominal_current)) and (delta_t_reference >= 10 or delta_t_ambient >= 10)` - 2.3 аналогично, мы можем считать и подставлять delta_t_ambient, только если t_environment != Null., иначе только сравнивать delta_t_reference.
 ## 3я группа дефектов условия:
 - всё что заведено как дефект и не вошло в 1ю и 2ю группу.
 ---
 # Statement for lesiv.equipment_type in ['Система возбуждения', 'Ячейка КРУ 6-10 кВ']
 ---
-`GROUP_LABEL_MAPPING_6_35_PANEL = {1: "Дефекты распределительных устройств 6-35 кВ с превышением наибольшей допустимой температуры и требующие повышенного внимания.", 2: "Дефекты распределительных устройств 6-35 кВ с превышением наибольшей допустимой температуры", 3: "Начальная стадия развития дефекта."}`
+`GROUP_LABEL_MAPPING_6_35_PANEL = {1: "Дефекты распределительных устройств 6-35 кВ и систем возбуждения генераторов с превышением значения наибольшей допустимой температуры", 2: "Развивающиеся дефекты распределительных устройств 6-35 кВ и систем возбуждения генераторов", 3: "Дефекты распределительных устройств 6-35 кВ и систем возбуждения генераторов начальной стадии развития"}`
 ## 1 группа дефектов условия:
-- if `lesiv.inspection_step.is_visual_defect is True` (TODO, поле пока не реализовано, можно сделать заглушку для raw, добавить в запрос sql позже) - пункт 1.1.
+- if `lesiv.inspection_step.is_visual_defect is True` - пункт 1.1. Имеется визуальный дефект.
 - if `max(t_observed, t_sticker) >= lesiv.defect_type.t_max` - пункт 1.2 для 6-35кВ
-- if `delta_t_with_nominal_current >= t_excess` - пункт 1.3.1
-- if `delta_t_reference_with_half_nominal_current >= delta_t_reference_max_for_category_lvl.get(1, 30)` - пункт 1.3.2
+- if `(measured_current >= (0.6 * nominal_current)) and (delta_t_with_nominal_current >= t_excess)` - пункт 1.3.1
+- if `(measured_current >= (0.3 * nominal_current)) and (delta_t_reference_with_half_nominal_current >= delta_t_reference_max_for_category_lvl.get(1, 30))` - пункт 1.3.2
 - if `if (measured_current < 0.3 * nominal_current) and ((delta_t_reference >= 10) or (delta_t_ambient >= 10))` - пункт 1.4
 - if `if re.search(r"након|муфт", lesiv.inspection_step.unit_name, re.IGNORECASE) and max(t_observed, t_sticker) >= 70.` - пункт 1.5
 - if `if re.search(r"выкл|обмот|тирист|диод|транзистор", lesiv.inspection_step.unit_name, re.IGNORECASE) and delta_t_reference >= 20` - 1.6
@@ -57,9 +60,9 @@
 - всё что заведено как дефект и не вошло в 1ю и 2ю группу.
 ---
 # Statement for lesiv.equipment_type in ['Электродвигатель 0,4 кВ', 'Электродвигатель 6-10 кВ']
-`GROUP_LABEL_MAPPING_ENGINE = {1: "Критические дефекты двигателей", 2: "Аварийные дефекты двигателей", 3: "Развивающиеся дефекты двигателей"}`
+`GROUP_LABEL_MAPPING_ENGINE = {1: "Дефекты электродвигателей с высоким риском отказа", 2: "Дефекты электродвигателей с превышением значений наибольшей допустимой температуры", 3: "Дефекты электродвигателей начальной стадии развития"}`
 ## 1 группа дефектов:
-- if `lesiv.inspection_step.is_visual_defect is True` (TODO, поле пока не реализовано, можно сделать заглушку-меод проверки для raw, добавить в запрос sql позже) - пункт 1.1.
+- if `lesiv.inspection_step.is_visual_defect is True` - пункт 1.1. Имеется визуальный дефект.
 - if `(inspection_step_defect_type.short_name == "Скольжение" or re.search(r"скольжен", lesiv.inspection_step.unit_name, re.IGNORECASE)) and max(t_observed, t_sticker) >= 80` - пункт 1.2
 - if `(inspection_step_defect_type.short_name == "Качение" or re.search(r"качен", lesiv.inspection_step.unit_name, re.IGNORECASE)) and max(t_observed, t_sticker) >= 110` - пункт 1.3
 - if `re.search(r"корпус", lesiv.inspection_step.unit_name, re.IGNORECASE) and max(t_observed, t_sticker) >= 110` - пункт 1.4
