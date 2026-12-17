@@ -128,10 +128,13 @@ def test_over_nominal_current_means_ratio_one():
         (row(t_observed=38, t_environment=25, measured_current=60, nominal_current=100), 2, "2.2.1"),
         # ниже 0.6 Iном превышение к номинальному току не приводится (было бы 20 / 0.5^2 = 80)
         (row(t_observed=45, t_environment=25, measured_current=50, nominal_current=100), 3, None),
-        (row(t_observed=45, t_similar_unit=35, measured_current=50, nominal_current=100), 2, "2.2.2"),
-        (row(t_observed=45, t_similar_unit=41, measured_current=30, nominal_current=100), 2, "2.2.2"),
-        # ниже 0.3 Iном к половине номинального тока не приводится (было бы 4 * 2.5^2 = 25)
-        (row(t_observed=45, t_similar_unit=41, measured_current=20, nominal_current=100), 3, None),
+        # приведённая к 0.5 Iном избыточная сравнивается с 30 °C (при 0.5 Iном коэффициент 1)
+        (row(t_observed=60, t_similar_unit=30, measured_current=50, nominal_current=100), 2, "2.2.2"),
+        (row(t_observed=60, t_similar_unit=31, measured_current=50, nominal_current=100), 3, None),
+        # 11 * (0.5 / 0.3)^2 = 30.6
+        (row(t_observed=45, t_similar_unit=34, measured_current=30, nominal_current=100), 2, "2.2.2"),
+        # ниже 0.3 Iном к половине номинального тока не приводится (было бы 5 * 2.5^2 = 31)
+        (row(t_observed=45, t_similar_unit=40, measured_current=20, nominal_current=100), 3, None),
         (row(t_observed=40, t_similar_unit=25, measured_current=10, nominal_current=100), 2, "2.3"),
         (row(t_observed=55, t_environment=25), 3, None),
     ],
