@@ -31,7 +31,7 @@
 ## 2 группа дефектов условия:
 - if `max(t_observed, t_sticker) >= t_max` - пункт 2.1
 - if `(measured_current >= (0.6 * nominal_current)) and (delta_t_with_nominal_current >= t_excess)` - 2.2.1 Если ток нагрузки (I нагр. >= 0.6 * I номинала) и Т превышения, приведенная к номинальной нагрузке >= допустимой Т превышения.
-- if `(measured_current >= (0.3 * nominal_current)) and (delta_t_reference_with_half_nominal_current >= delta_t_reference_max_for_category_lvl.get(2, 10))` - 2.2.2.Если ток нагрузки (I нагр. >= 0.3 * I номинала) и (Т избыт. >= Т избытка допустимая.) избыточная температура, приведенная к полуноминальной нагрузке, равны или превышают установленные наибольшие допустимые значения.
+- if `(measured_current >= (0.3 * nominal_current)) and (delta_t_reference_with_half_nominal_current >= delta_t_reference_max_for_category_lvl.get(1, 30))` - 2.2.2.Если ток нагрузки (I нагр. >= 0.3 * I номинала) и (Т избыт. >= Т избытка допустимая.) избыточная температура, приведенная к полуноминальной нагрузке, равны или превышают установленные наибольшие допустимые значения.
 
 - if `(measured_current < (0.3 * nominal_current)) and (delta_t_reference >= 10 or delta_t_ambient >= 10)` - 2.3 аналогично, мы можем считать и подставлять delta_t_ambient, только если t_environment != Null., иначе только сравнивать delta_t_reference.
 ## 3я группа дефектов условия:

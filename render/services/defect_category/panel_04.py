@@ -77,8 +77,8 @@ class Panel04Checker(BaseCategoryChecker):
             ),
             Rule(
                 "2.2.2",
-                "Iраб >= 0.3 Iном и delta_t_reference_with_half_nominal_current >= 10",
-                lambda m: half_nominal_reference_ge(m, DELTA_T_REFERENCE_MAX[2]),
+                "Iраб >= 0.3 Iном и delta_t_reference_with_half_nominal_current >= 30",
+                lambda m: half_nominal_reference_ge(m, DELTA_T_REFERENCE_MAX[1]),
             ),
             Rule(
                 "2.3",
