@@ -92,7 +92,7 @@ def test_nominal_current_recalculation():
 )
 def test_missing_current_disables_recalculation(currents):
     # одного из токов нет — приведённые температуры не считаем, правила с ними не срабатывают
-    data = row(t_observed=70, t_environment=25, t_similar_unit=20, t_excess=35, **currents)
+    data = row(t_observed=70, t_environment=25, t_similar_unit=55, t_excess=35, **currents)
     m = DefectMetrics.from_row(data)
     assert m.current_margin_ratio is None
     assert m.delta_t_with_nominal_current is None
@@ -171,12 +171,26 @@ def test_shield_subtype_uses_panel_04_rules():
         # те же пороги нагрузки 0.6 / 0.3 Iном
         (row(t_observed=45, t_environment=25, measured_current=50, nominal_current=100), 3, None),
         (row(t_observed=45, t_similar_unit=38, measured_current=20, nominal_current=100), 3, None),
-        (row(unit_name="Кабельный наконечник", t_sticker="70-80", t_max=120), 1, "1.5"),
+        # кабельная муфта определяется по типу дефекта, а не по названию узла
+        (row(defect_type_short_name="Каб. нак. (ПВХ)", t_sticker="70-80", t_max=120), 1, "1.5"),
+        (row(defect_type_short_name="Каб. нак. (ПЭ)", t_observed=70, t_max=90), 1, "1.5"),
+        (row(defect_type_short_name="Каб. нак. (Резина)", t_observed=70, t_max=120), 1, "1.5"),
+        (row(unit_name="Кабельный наконечник", t_observed=80, t_max=120), 3, None),
         (row(unit_name="Выключатель", t_observed=50, t_similar_unit=30, t_max=120), 1, "1.6"),
         (row(unit_name="Изолятор", defect_type_short_name="Тепловая аномалия", t_observed=10), 1, "1.7"),
-        (row(unit_name="Контакт", t_observed=50, t_similar_unit=30, t_max=120), 2, "2.1"),
+        # 2.1 — для любого узла
+        (row(t_observed=50, t_similar_unit=30), 2, "2.1"),
+        (row(t_observed=50, t_similar_unit=31), 3, None),
+        # превышение сверх t_excess=35: 55 - 35 = 20; 54 - 35 = 19; по ТИН 60 - 35 = 25
+        (row(t_observed=65, t_environment=10), 2, "2.1"),
+        (row(t_observed=64, t_environment=10), 3, None),
+        (row(t_observed=50, t_sticker="70-80", t_environment=10), 2, "2.1"),
+        (row(t_observed=65, t_environment=10, t_excess=None), 3, None),
+        (row(unit_name="Контакт", t_observed=55, t_environment=25), 3, None),
         (row(unit_name="Тиристор", t_observed=45, t_similar_unit=30, t_max=120), 2, "2.2"),
-        (row(unit_name="Муфта", t_observed=60, t_max=120), 2, "2.3"),
+        (row(defect_type_short_name="Каб. нак. (ПВХ)", t_observed=60, t_max=70), 2, "2.3"),
+        (row(defect_type_short_name="Каб. нак. (ПВХ)", t_observed=59, t_max=70), 3, None),
+        (row(unit_name="Муфта", t_observed=60, t_max=120), 3, None),
         (row(unit_name="Кабель", defect_type_short_name="Тепловая аномалия", t_observed=5), 2, "2.4"),
         (row(unit_name="Кабель", defect_type_short_name="Тепловая аномалия", t_observed=4), 3, None),
     ],
