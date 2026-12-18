@@ -10,6 +10,7 @@
 - `is_attention_required` - lesiv.inspection_step.is_attention_required
 - `inspection_step_defect_type` - = lesiv.ispection_step.defect_type_id on lesiv.defect_type.id
 - `current_margin_ratio` - nominal_current/measured_current, но если measured_current >= nominal_current, то считать noninal_current = measured_current. current_margin_ratio = 1 - коэффициент запаса по току.
+- `CABLE_JOINT = ["Каб. нак. (ПВХ)", "Каб. нак. (ПЭ)", "Каб. нак. (Резина)"]` - Кабельные муфты.
 ## Formulas:
 - `delta_t_ambient = t_observed - t_environment` - Температура превышения (Tпревышения), Важно: считается только если t_environment не NULL.
 - `delta_t_ambient_indicator = t_sticker - t_environment` - температура превышения, считается когда стикер (t_min из диапазона например 60-80) показывается больше, чем t_observed == 56. 
@@ -46,15 +47,15 @@
 - if `(measured_current >= (0.6 * nominal_current)) and (delta_t_with_nominal_current >= t_excess)` - пункт 1.3.1
 - if `(measured_current >= (0.3 * nominal_current)) and (delta_t_reference_with_half_nominal_current >= delta_t_reference_max_for_category_lvl.get(1, 30))` - пункт 1.3.2
 - if `if (measured_current < 0.3 * nominal_current) and ((delta_t_reference >= 10) or (delta_t_ambient >= 10))` - пункт 1.4
-- if `if re.search(r"након|муфт", lesiv.inspection_step.unit_name, re.IGNORECASE) and max(t_observed, t_sticker) >= 70.` - пункт 1.5
+- if `if inspection_step_defect_type.short_name in CABLE_JOINT and max(t_observed, t_sticker) >= 70.` - пункт 1.5
 - if `if re.search(r"выкл|обмот|тирист|диод|транзистор", lesiv.inspection_step.unit_name, re.IGNORECASE) and delta_t_reference >= 20` - 1.6
 - if `inspection_step_defect_type.short_name == "Тепловая аномалия" and re.search(r"изоля|кабель", lesiv.inspection_step.unit_name, re.IGNORECASE) and t_observed >= 10` - 1.7 выявлены тепловые аномалии кабеля или изолятора на 10 С и больше.
 - if grouped inspection_step для lesiv.inspection за 3 месяца до `inspection.started_at` имеет прирост максимальной температуры (`t_observed` or `t_sticker`) >= 20 градусов. OR высчитаное значение по формуле `delta_t_with_nominal_current` за эти же 3 месяца сделало прирост на >= 20 градусов. (тут надо брать t_min за период, и Т измеренное, если t_environment != NULL, иначе такое не надо считать, и сравнивать с t макимальными вычисленными). Условие звучит как: если прирост максимального значения температуры узла, измеренного с помощью термоиндикаторов (t_observed or t_sticker), или значения превышения температуры, приведенного к номинальному току нагрузки (delta_t_with_nominal_current) на 20 градусов и более за срок менее 3 месяцев (аналогично с пунктом 1.6 для Шкаф 0.4. Пункт 1.8
 - if `lesiv.inspection_step.is_attention_required` is True - имеется отметка (требует внимания) - пункт 1.9 (может имеет смысл сделать в классе общий метод has_attention_required).
 ## 2 группа дефектов условия:
-- if `re.search(r"контакт|конеч|коннектор", lesiv.inspection_step.unit_name, re.IGNORECASE) and (max(delta_t_ambient, delta_t_ambient_indicator) >= 20 or delta_t_reference >= 20)` - пункт 2.1
+- if `(delta_t_reference >= 20) or ((max(delta_t_ambient, delta_t_ambient_indicator) - inspection_step_defect_type.t_excess) >= 20)` - пункт 2.1
 - if `if re.search(r"выкл|обмот|тирист|диод|транзистор", lesiv.inspection_step.unit_name, re.IGNORECASE) and delta_t_reference >= 10` - пункт 2.2
-- if `if re.search(r"након|муфт", lesiv.inspection_step.unit_name, re.IGNORECASE) and if max(t_observed, t_sticker) >= 60.` - пункт 2.3
+- if `if inspection_step_defect_type.short_name in CABLE_JOINT and if max(t_observed, t_sticker) >= 60.` - пункт 2.3
 - if `inspection_step_defect_type.short_name == "Тепловая аномалия" and re.search(r"изоля|кабель", lesiv.inspection_step.unit_name, re.IGNORECASE) and t_observed >= 5` - 2.4 выявлены тепловые аномалии кабеля или изолятора на 10 С и больше.
 ## 3я группа дефектов условия:
 - всё что заведено как дефект и не вошло в 1ю и 2ю группу.
